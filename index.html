@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Swahili G2 Helper</title>
+</head>
+<body style="background:#000;color:#0f0;font-family:sans-serif;padding:16px;">
+  <h3>Swahili G2 Helper Active</h3>
+  <p id="status">Tap your G2 temple/ring to send what you heard.</p>
+  <script type="module">
+    import { waitForEvenAppBridge, AudioInputSource } from 'https://esm.sh';
+
+    let chunks = [];
+    let busy = false;
+
+    async function showText(bridge, text) {
+      await bridge.textContainerUpgrade({
+        containerID: 1,
+        containerName: 'main',
+        contentOffset: 0,
+        contentLength: text.length,
+        content: text,
+      });
+    }
+
+    async function main() {
+      const bridge = await waitForEvenAppBridge();
+      await bridge.createStartUpPageContainer({
+        containerTotalNum: 1,
+        textObject: [{
+          xPosition: 10, yPosition: 10, width: 556, height: 268,
+          borderWidth: 0, paddingLength: 4,
+          containerID: 1, containerName: 'main',
+          content: 'Listening (Swahili/EN)...\nTap temple/ring to answer.',
+          isEventCapture: 1
+        }]
+      });
+
+      await bridge.audioControl(true, AudioInputSource.Glasses);
+
+      bridge.onEvenHubEvent(async (event) => {
+        if (event.audioEvent && !busy) {
+          chunks.push(new Uint8Array(event.audioEvent.audioPcm));
+          if (chunks.length > 150) chunks.shift(); // keep last ~15 seconds
+        }
+        if ((event.textEvent || event.sysEvent) && !busy && chunks.length > 0) {
+          busy = true;
+          await showText(bridge, 'Inafikiria / Thinking...');
+          const total = chunks.reduce((acc, c) => acc + c.length, 0);
+          const merged = new Uint8Array(total);
+          let offset = 0;
+          for (const c of chunks) { merged.set(c, offset); offset += c.length; }
+          chunks = [];
+
+          let bin = '';
+          for (let i = 0; i < merged.length; i++) bin += String.fromCharCode(merged[i]);
+          const audioBase64 = btoa(bin);
+
+          const res = await fetch('/api/ask', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ audioBase64 })
+          });
+          const data = await res.json();
+          await showText(bridge, data.reply || 'No reply');
+          busy = false;
+        }
+      });
+    }
+    main();
+  </script>
+</body>
+</html>
