@@ -1,0 +1,7 @@
+{
+  "name": "swahili-g2-helper",
+  "version": "1.0.0",
+  "dependencies": {
+    "@evenrealities/even_hub_sdk": "latest"
+  }
+}
