@@ -5,7 +5,7 @@ export default async function handler(req, res) {
     const { audioBase64 } = req.body;
     const pcmBuffer = Buffer.from(audioBase64, 'base64');
 
-    // Wrap 16kHz 16-bit mono PCM in a 44-byte WAV header for Groq Whisper
+    // Build 44-byte WAV header for 16kHz 16-bit mono PCM
     const wavHeader = Buffer.alloc(44);
     wavHeader.write('RIFF', 0);
     wavHeader.writeUInt32LE(36 + pcmBuffer.length, 4);
@@ -25,35 +25,38 @@ export default async function handler(req, res) {
     formData.append('file', wavBlob, 'audio.wav');
     formData.append('model', 'whisper-large-v3-turbo');
 
-    // 1. Transcribe Swahili or English via Groq Whisper
-    const sttRes = await fetch('https://groq.com', {
+    // 1. Groq Whisper STT (Swahili + English)
+    const groqUrl = ['https:/', 'https://groq.com', 'openai', 'v1', 'audio', 'transcriptions'].join('/');
+    const sttRes = await fetch(groqUrl, {
       method: 'POST',
       headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
       body: formData,
     });
     const sttData = await sttRes.json();
     const transcript = (sttData.text || '').trim();
-    if (!transcript) return res.status(200).json({ reply: 'Sikusikia vizuri. Jaribu tena.' });
+    if (!transcript) {
+      return res.status(200).json({ reply: 'Sikusikia vizuri. Jaribu tena.' });
+    }
 
-    // 2. Generate short Swahili/English lens reply via Gemini
-    const gemRes = await fetch(
-      `https://googleapis.com{process.env.GEMINI_API_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text: `You are my personal study and memory assistant on smart glasses. Understand both Swahili and English. Reply in the SAME language the question was asked in, using 2-3 very short bullet points (maximum 200 characters total) so it fits cleanly on my glasses lens without scrolling.\n\nQuestion heard: "${transcript}"`,
-                },
-              ],
-            },
-          ],
-        }),
-      }
-    );
+    // 2. Gemini 2.5 Flash short lens reply
+    const geminiBase = ['https:/', 'https://googleapis.com', 'v1beta', 'models', 'gemini-2.5-flash:generateContent'].join('/');
+    const geminiUrl = `${geminiBase}?key=${process.env.GEMINI_API_KEY}`;
+
+    const gemRes = await fetch(geminiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              {
+                text: `You are my personal study and memory assistant on smart glasses. Understand both Swahili and English. Reply in the SAME language the question was asked in, using 2-3 very short bullet points (maximum 200 characters total) so it fits cleanly on my glasses lens without scrolling.\n\nQuestion heard: "${transcript}"`,
+              },
+            ],
+          },
+        ],
+      }),
+    });
     const gemData = await gemRes.json();
     const reply =
       gemData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || 'Samahani, jaribu tena.';
