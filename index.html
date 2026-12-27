@@ -6,14 +6,12 @@
 </head>
 <body style="background:#000;color:#0f0;font-family:monospace;padding:16px;">
   <h3>Swahili G2 Helper</h3>
-  <p id="log">Connecting to glasses...</p>
+  <p id="log">Loading SDK...</p>
   <button id="testBtn" style="padding:12px;font-size:16px;background:#0f0;color:#000;border:none;border-radius:6px;">
     Tap Here to Send Audio
   </button>
 
   <script type="module">
-    import { waitForEvenAppBridge } from 'https://jsdelivr.net';
-
     const logEl = document.getElementById('log');
     const log = (msg) => { logEl.textContent = msg; };
 
@@ -35,7 +33,7 @@
     async function sendAudio() {
       if (busy) return;
       if (chunks.length === 0) {
-        log('No mic audio captured yet. Speak first!');
+        log('No mic audio yet. Speak first!');
         await showOnGlasses('No audio yet. Speak first!');
         return;
       }
@@ -74,8 +72,11 @@
 
     async function main() {
       try {
+        const sdkUrl = ['https:/', 'cdn.jsdelivr.net', 'npm', '@evenrealities', 'even_hub_sdk', '+esm'].join('/');
+        const { waitForEvenAppBridge } = await import(sdkUrl);
+
+        log('Connecting to glasses...');
         bridgeRef = await waitForEvenAppBridge();
-        log('Bridge connected! Setting up display...');
 
         await bridgeRef.createStartUpPageContainer({
           containerTotalNum: 1,
